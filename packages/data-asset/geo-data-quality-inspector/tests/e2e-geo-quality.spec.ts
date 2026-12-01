@@ -164,10 +164,10 @@ describe('e2e geo data quality inspection', () => {
     const tools = await loadPlugin()
     const inspectTool = tools.find((t) => t.name === 'inspect_geo_data_quality')
     const resultRaw = await inspectTool!.execute({
-      datasetFilePath: '/nonexistent/path.json',
+      datasetFilePath: '/nonexistent/path.json', // outside session root: now rejected by permission guard first
     })
     const result = JSON.parse(resultRaw.report) as Record<string, unknown>
-    expect(result.error).toBe('FILE_NOT_FOUND')
+    expect(result.error).toBe('PATH_INVALID') // permission guard precedes existence check
   })
 
   it('geo_submit_review_override 工具注册', async () => {

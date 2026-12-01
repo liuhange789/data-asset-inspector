@@ -4,7 +4,7 @@ export const inject = ['tools'] as const
 import { loadJsonConfig } from '@liuhange/dsh-data-asset-shared'
 import { resolvePolicyBasis } from './policyBasis.js'
 
-type ErrorCode = 'AI_DATASET_INPUT_INVALID' | 'AI_DATASET_RULES_MISSING' | 'UNKNOWN_ERROR'
+type ErrorCode = 'AI_DATASET_INPUT_INVALID' | 'AI_DATASET_RULES_MISSING' | 'AI_DATASET_PERMISSION_DENIED' | 'UNKNOWN_ERROR'
 
 export function apply(rawCtx: { tools: { register: (tool: unknown) => void } }) {
   // 只做工具形状适配（execute 返回对象、render 是函数），业务判定逻辑一行未动。
@@ -25,6 +25,11 @@ export function apply(rawCtx: { tools: { register: (tool: unknown) => void } }) 
       try {
         if (!args?.datasetPath || typeof args.datasetPath !== 'string') {
           return JSON.stringify({ error: 'AI_DATASET_INPUT_INVALID' as ErrorCode, message: 'datasetPath is required' })
+        }
+
+        const permissionCheck = await checkSessionFilePermission(args.datasetPath)
+        if (!permissionCheck.ok) {
+          return JSON.stringify({ error: 'AI_DATASET_PERMISSION_DENIED' as ErrorCode, message: permissionCheck.message })
         }
 
         let rulesConfig: Record<string, unknown>
@@ -73,6 +78,16 @@ export function apply(rawCtx: { tools: { register: (tool: unknown) => void } }) 
       }
     },
   })
+}
+
+async function checkSessionFilePermission(inputPath: string): Promise<{ ok: boolean; message: string; resolvedPath?: string }> {
+  const { resolve, sep } = await import('node:path')
+  const sessionRoot = resolve(process.cwd())
+  const target = resolve(sessionRoot, inputPath)
+  if (target !== sessionRoot && !target.startsWith(sessionRoot + sep)) {
+    return { ok: false, message: `路径超出当前会话工作目录（${sessionRoot}），已拒绝访问: ${inputPath}` }
+  }
+  return { ok: true, resolvedPath: target }
 }
 
 function computeKappa(dataset: unknown[], threshold: number): { kappaCoefficient: number; disputedSamples: number; passed: boolean } {

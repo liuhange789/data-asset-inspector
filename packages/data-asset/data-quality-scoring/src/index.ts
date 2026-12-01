@@ -120,6 +120,12 @@ export function apply(ctx: Context) {
           return `错误：路径不合法 - ${filePath}`
         }
 
+        try {
+          pathValidator.validate(outputPathDir, workingDir)
+        } catch {
+          return `错误：报告输出目录超出当前会话工作目录，已拒绝写入 - ${outputPathDir}`
+        }
+
         const fullPath = path.resolve(filePath)
         if (!fs.existsSync(fullPath)) {
           return `错误：文件不存在 - ${fullPath}`

@@ -4,7 +4,7 @@ export const inject = ['tools'] as const
 import { loadJsonConfig } from '@liuhange/dsh-data-asset-shared'
 import { resolvePolicyBasis } from './policyBasis.js'
 
-type ErrorCode = 'CITY_CLASSIFY_INPUT_INVALID' | 'CITY_CLASSIFY_RULES_MISSING' | 'UNKNOWN_ERROR'
+type ErrorCode = 'CITY_CLASSIFY_INPUT_INVALID' | 'CITY_CLASSIFY_RULES_MISSING' | 'CITY_CLASSIFY_PERMISSION_DENIED' | 'UNKNOWN_ERROR'
 
 /**
  * DSH 工具契约要求 execute 返回对象、output.render 是函数。
@@ -52,6 +52,11 @@ export function apply(rawCtx: { tools: { register: (tool: unknown) => void } }) 
       try {
         if (!args?.dataSource || typeof args.dataSource !== 'string') {
           return JSON.stringify({ error: 'CITY_CLASSIFY_INPUT_INVALID' as ErrorCode, message: 'dataSource is required' })
+        }
+
+        const permissionCheck = await checkSessionFilePermission(args.dataSource)
+        if (!permissionCheck.ok) {
+          return JSON.stringify({ error: 'CITY_CLASSIFY_PERMISSION_DENIED' as ErrorCode, message: permissionCheck.message })
         }
 
         let rulesConfig: Record<string, unknown>
@@ -126,6 +131,16 @@ export function apply(rawCtx: { tools: { register: (tool: unknown) => void } }) 
       })
     },
   })
+}
+
+async function checkSessionFilePermission(inputPath: string): Promise<{ ok: boolean; message: string; resolvedPath?: string }> {
+  const { resolve, sep } = await import('node:path')
+  const sessionRoot = resolve(process.cwd())
+  const target = resolve(sessionRoot, inputPath)
+  if (target !== sessionRoot && !target.startsWith(sessionRoot + sep)) {
+    return { ok: false, message: `路径超出当前会话工作目录（${sessionRoot}），已拒绝访问: ${inputPath}` }
+  }
+  return { ok: true, resolvedPath: target }
 }
 
 function recommendClassification(data: unknown[], confidenceThreshold: number): Record<string, unknown> {

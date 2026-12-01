@@ -2,7 +2,8 @@ export const name = '@liuhange/dsh-geo-data-quality-inspector'
 export const inject = ['tools'] as const
 
 import { readFileSync, existsSync } from 'node:fs'
-import { resolve, dirname } from 'node:path'
+import { resolve, dirname, sep } from 'node:path'
+import { tmpdir } from 'node:os'
 import { GeoConfigLoader } from './geo-config-loader.js'
 import { InputValidator } from './input-validator.js'
 import { SpatialReferenceChecker } from './spatial-reference-checker.js'
@@ -22,6 +23,18 @@ import { PolicyBasisBuilder } from './policy-basis-builder.js'
 
 import { ERROR_CODES, LEGAL_DISCLAIMER } from './invariant.js'
 import type { ErrorCode } from './invariant.js'
+
+function checkSessionPathPermission(inputPath: string): { ok: boolean; message: string } {
+  const sessionRoot = resolve(process.cwd())
+  const tmpRoot = resolve(tmpdir())
+  const target = resolve(sessionRoot, inputPath)
+  const inSession = target === sessionRoot || target.startsWith(sessionRoot + sep)
+  const inTmp = target === tmpRoot || target.startsWith(tmpRoot + sep)
+  if (!inSession && !inTmp) {
+    return { ok: false, message: `路径超出当前会话工作目录（${sessionRoot}），已拒绝访问: ${inputPath}` }
+  }
+  return { ok: true }
+}
 import type {
   QualityCheckResult,
   InspectionReport,
@@ -52,6 +65,11 @@ export function apply(rawCtx: { tools: { register: (tool: unknown) => void } }) 
         const datasetFilePath = args.datasetFilePath
         if (!datasetFilePath || typeof datasetFilePath !== 'string') {
           return JSON.stringify({ error: ERROR_CODES.INPUT_INVALID, message: 'datasetFilePath 为必填字段' })
+        }
+
+        const datasetPermission = checkSessionPathPermission(datasetFilePath)
+        if (!datasetPermission.ok) {
+          return JSON.stringify({ error: ERROR_CODES.PATH_INVALID as ErrorCode, message: datasetPermission.message })
         }
 
         if (!existsSync(datasetFilePath)) {
@@ -311,6 +329,11 @@ export function apply(rawCtx: { tools: { register: (tool: unknown) => void } }) 
         }
         if (!inspectionReportPath || typeof inspectionReportPath !== 'string') {
           return JSON.stringify({ error: ERROR_CODES.INPUT_INVALID, message: 'inspectionReportPath 为必填字段' })
+        }
+
+        const reportPermission = checkSessionPathPermission(inspectionReportPath)
+        if (!reportPermission.ok) {
+          return JSON.stringify({ error: ERROR_CODES.PATH_INVALID as ErrorCode, message: reportPermission.message })
         }
 
         if (!existsSync(inspectionReportPath)) {
