@@ -1,3 +1,5 @@
+export declare const name = "@liuhange/gov-config-gd";
+export declare const inject: readonly ['tools'];
 export interface PolicyBasisItem {
     name: string;
     docNumber: string;
@@ -33,5 +35,10 @@ export declare function validateConfig(pack: ConfigPack): {
     valid: boolean;
     errors: string[];
 };
+export declare function apply(rawCtx: {
+    tools: {
+        register: (tool: unknown) => void;
+    };
+}): void;
 export default configPack;
 //# sourceMappingURL=index.d.ts.map
